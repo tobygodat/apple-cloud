@@ -1,10 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 builder=tobygodat/apple-cloud
+export GH_HOST=github.com GH_PROMPT_DISABLED=1
+watch_build() {
+  local run=$1 state failures=0
+  [[ "$run" =~ ^[0-9]+$ ]] || exit 2
+  while true; do
+    if ! state=$(gh run view "$run" -R "$builder" --json status,conclusion --jq 'if .status == "completed" then .conclusion else .status end'); then
+      failures=$((failures + 1))
+      if (( failures >= 4 )); then
+        echo "Reconnect with apple-cloud --watch $run" >&2
+        exit 1
+      fi
+      sleep 12
+      continue
+    fi
+    failures=0
+    case "$state" in
+      queued|in_progress|waiting|pending|requested) sleep 12 ;;
+      success)
+        echo "Build passed. Download with gh run download $run -R $builder -n ios-unsigned -D ios-$run"
+        exit 0 ;;
+      *)
+        echo "Run $run ended with $state" >&2
+        gh run view "$run" -R "$builder" --log-failed >&2 || true
+        exit 1 ;;
+    esac
+  done
+}
+if [[ ${1:-} == --watch ]]; then
+  watch_build "${2:?Supply a numeric run ID}"
+fi
 wait_for_run=1
 if [[ ${1:-} == --detach ]]; then wait_for_run=0; shift; fi
 if [[ $# -lt 1 || $# -gt 3 || ${1:-} == --help ]]; then
   echo "Usage: apple-cloud [--detach] OWNER/REPO [BRANCH_OR_SHA] [PROJECT_DIRECTORY]"
+  echo "       apple-cloud --watch RUN_ID"
   exit 2
 fi
 source_repo=$1
@@ -13,7 +44,6 @@ dir=${3:-.}
 [[ "$source_repo" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$source_repo" != */.. && "$source_repo" != */. ]] || exit 2
 [[ "$rev" =~ ^[a-zA-Z0-9_./-]+$ && "$rev" != *..* ]] || exit 2
 [[ "$dir" != /* && "/$dir/" != */../* && "$dir" != *$'\n'* ]] || exit 2
-export GH_HOST=github.com GH_PROMPT_DISABLED=1
 if [[ "$(gh api "repos/$source_repo" --jq .visibility)" != public ]]; then
   echo "Only public GitHub repositories are supported." >&2
   exit 1
@@ -29,16 +59,4 @@ if [[ ! "$run" =~ ^[0-9]+$ ]]; then
   echo "Dispatched. Use gh run list -R $builder to find the run or upgrade gh." >&2
   exit 1
 fi
-while true; do
-  state=$(gh run view "$run" -R "$builder" --json status,conclusion --jq 'if .status == "completed" then .conclusion else .status end')
-  case "$state" in
-    queued|in_progress|waiting|pending|requested) sleep 12 ;;
-    success)
-      echo "Build passed. Download with gh run download $run -R $builder -n ios-unsigned -D ios-$run"
-      exit 0 ;;
-    *)
-      echo "Run $run ended with $state" >&2
-      gh run view "$run" -R "$builder" --log-failed >&2 || true
-      exit 1 ;;
-  esac
-done
+watch_build "$run"

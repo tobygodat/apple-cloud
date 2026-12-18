@@ -30,7 +30,7 @@ Only dispatch public, trusted commits. The client checks repository visibility b
 
 ## Results
 
-Open the URL returned by the command. Substitute its final number for RUN_ID below.
+After a disconnect, use `./apple-cloud/apple-cloud --watch RUN_ID` to resume waiting from another agent. Open the URL returned by the command. Substitute its final number for RUN_ID below.
 
 ```bash
 gh run view RUN_ID -R tobygodat/apple-cloud --log-failed
