@@ -1,32 +1,77 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$BUILD" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 2
-[[ "$MODE" == sign-only || "$MODE" == upload ]] || exit 2
+tools=$(cd "$(dirname "$0")" && pwd)
+[[ "$BUILD" =~ ^[1-9][0-9]{0,8}(\.[0-9]{1,4}){0,2}$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ "$MODE" == register || "$MODE" == sign-only || "$MODE" == upload ]] || exit 2
+field() { /usr/bin/python3 -I "$tools/apps.py" "$APP" "$1"; }
+repo=$(field repo)
+bundle=$(field bundle)
+branch=$(field branch)
+dir=$(field dir)
+scheme=$(field scheme)
+prepare=$(field prepare)
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
 root=$(mktemp -d "$RUNNER_TEMP/unsigned.XXXXXXXX")
 cd "$root"
+url=https://github.com/$repo.git
+if [[ -z "$branch" ]]; then
+  branch=$(git ls-remote --symref "$url" HEAD | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p')
+  [[ "$branch" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "No default branch found for $repo"; exit 1; }
+fi
 git init -q source
-git -C source fetch --depth 1 https://github.com/tobygodat/notator.git refs/heads/master
-[[ "$(git -C source rev-parse FETCH_HEAD)" == "$REVISION" ]] || { echo "Review the latest Notator master first"; exit 1; }
+git -C source fetch --depth 1 "$url" "refs/heads/$branch"
+[[ "$(git -C source rev-parse FETCH_HEAD)" == "$REVISION" ]] || { echo "Review the latest $repo $branch first"; exit 1; }
 git -C source checkout -q --detach "$REVISION"
-command -v xcodegen >/dev/null || brew install xcodegen
 cd source
-scripts/build-rust-ios.sh --release
-cd ios
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" Info.plist
-/usr/libexec/PlistBuddy -c 'Delete :UIDeviceFamily' Info.plist
-xcodegen generate --quiet
+if [[ -n "$prepare" ]]; then bash -euo pipefail -c "$prepare"; fi
+cd "${dir:-.}"
+if [[ -f project.yml ]]; then
+  command -v xcodegen >/dev/null || brew install xcodegen
+  xcodegen generate --quiet
+fi
+shopt -s nullglob
+projects=(*.xcodeproj)
+[[ ${#projects[@]} == 1 ]] || { echo "Expected one .xcodeproj in ${dir:-.} of $repo"; exit 1; }
+project=${projects[0]}
 xcodebuild -version
-xcodebuild -project Notator.xcodeproj -scheme NotatorApp -configuration Release \
-  -destination generic/platform=iOS -archivePath "$root/Notator.xcarchive" \
-  -derivedDataPath "$root/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGN_IDENTITY="" -quiet archive
+if [[ -z "$scheme" ]]; then
+  scheme=$(xcodebuild -list -json -project "$project" | /usr/bin/python3 -I -c '
+import json, sys
+schemes = json.load(sys.stdin)["project"]["schemes"]
+name = sys.argv[1].rsplit(".", 1)[0]
+if len(schemes) != 1 and name not in schemes:
+    sys.exit("Set a scheme in apps.json. Found: " + ", ".join(schemes))
+print(schemes[0] if len(schemes) == 1 else name)' "$project")
+fi
+build=(-project "$project" -scheme "$scheme" -configuration Release -destination generic/platform=iOS)
+entitlements=$(xcodebuild "${build[@]}" -showBuildSettings -json 2>/dev/null | /usr/bin/python3 -I -c '
+import json, os, sys
+apps = [t["buildSettings"] for t in json.load(sys.stdin)
+        if t["buildSettings"].get("PRODUCT_TYPE") == "com.apple.product-type.application"]
+if len(apps) != 1:
+    sys.exit("Expected one app target in the scheme")
+path = apps[0].get("CODE_SIGN_ENTITLEMENTS", "")
+print(os.path.join(apps[0]["PROJECT_DIR"], path) if path else "")')
+xcodebuild "${build[@]}" -archivePath "$root/App.xcarchive" -derivedDataPath "$root/DerivedData" \
+  CURRENT_PROJECT_VERSION="$BUILD" PRODUCT_BUNDLE_IDENTIFIER="$bundle" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet archive
 cd "$root"
-app=Notator.xcarchive/Products/Applications/NotatorApp.app
+apps=(App.xcarchive/Products/Applications/*.app)
+[[ ${#apps[@]} == 1 ]] || { echo "Expected one app in the archive"; exit 1; }
+app=${apps[0]}
+# A project with a literal CFBundleVersion ignores the build setting. Nothing is signed yet.
+if [[ "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" != "$BUILD" ]]; then
+  plutil -replace CFBundleVersion -string "$BUILD" "$app/Info.plist"
+  plutil -replace ApplicationProperties.CFBundleVersion -string "$BUILD" App.xcarchive/Info.plist
+fi
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")
-[[ "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" == "$BUILD" ]]
-[[ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" == com.tobygodat.notator ]]
-[[ -z "$(find Notator.xcarchive -type l -print -quit)" ]]
-zip -qr "$RUNNER_TEMP/unsigned.zip" Notator.xcarchive
-echo "### Notator $version ($BUILD) · $MODE" >> "$GITHUB_STEP_SUMMARY"
-echo "[Review source commit](https://github.com/tobygodat/notator/commit/$REVISION)" >> "$GITHUB_STEP_SUMMARY"
+[[ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" == "$bundle" ]] || { echo "The app is not $bundle"; exit 1; }
+[[ -z "$(find App.xcarchive -type l -print -quit)" ]]
+contents=(App.xcarchive)
+if [[ -n "$entitlements" ]]; then
+  plutil -convert xml1 -o entitlements.plist "$entitlements"
+  contents+=(entitlements.plist)
+fi
+zip -qr "$RUNNER_TEMP/unsigned.zip" "${contents[@]}"
+echo "### $APP $version ($BUILD) · $MODE" >> "$GITHUB_STEP_SUMMARY"
+echo "[Review source commit](https://github.com/$repo/commit/$REVISION)" >> "$GITHUB_STEP_SUMMARY"
