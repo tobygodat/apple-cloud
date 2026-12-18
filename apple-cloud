@@ -3,7 +3,7 @@ set -euo pipefail
 builder=tobygodat/apple-cloud
 export GH_HOST=github.com GH_PROMPT_DISABLED=1
 watch_build() {
-  local run=$1 state failures=0
+  local run=$1 state failures=0 notified=0
   [[ "$run" =~ ^[0-9]+$ ]] || exit 2
   while true; do
     if ! state=$(gh run view "$run" -R "$builder" --json status,conclusion --jq 'if .status == "completed" then .conclusion else .status end'); then
@@ -17,9 +17,20 @@ watch_build() {
     fi
     failures=0
     case "$state" in
-      queued|in_progress|waiting|pending|requested) sleep 12 ;;
+      waiting)
+        if [[ "$notified" == 0 ]]; then
+          echo "Waiting for environment review at https://github.com/$builder/actions/runs/$run"
+          notified=1
+        fi
+        sleep 12 ;;
+      queued|in_progress|pending|requested) sleep 12 ;;
       success)
-        echo "Build passed. Download with gh run download $run -R $builder -n ios-unsigned -D ios-$run"
+        if [[ "$(gh run view "$run" -R "$builder" --json workflowName --jq .workflowName)" == "Build iOS" ]]; then
+          echo "Build passed. Download with gh run download $run -R $builder -n ios-unsigned -D ios-$run"
+        else
+          gh run view "$run" -R "$builder" --json jobs --jq '.jobs[] | [.name,.conclusion] | @tsv'
+          echo "Check the release steps for signing and upload status. Tester availability is separate."
+        fi
         exit 0 ;;
       *)
         echo "Run $run ended with $state" >&2
@@ -33,8 +44,21 @@ if [[ ${1:-} == --watch ]]; then
 fi
 wait_for_run=1
 if [[ ${1:-} == --detach ]]; then wait_for_run=0; shift; fi
+if [[ ${1:-} == notator ]]; then
+  if [[ $# != 4 || ( "$2" != sign-only && "$2" != upload ) ]]; then
+    echo "Usage: apple-cloud notator {sign-only|upload} BUILD REVIEWED_SHA" >&2
+    exit 2
+  fi
+  [[ "$3" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ && "$4" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid build number or SHA" >&2; exit 2; }
+  [[ "$(gh api repos/tobygodat/notator/commits/master --jq .sha)" == "$4" ]] || { echo "Review the latest Notator master" >&2; exit 1; }
+  url=$(gh workflow run notator-testflight.yml -R "$builder" --ref main -f mode="$2" -f build="$3" -f revision="$4")
+  echo "$url"
+  [[ "$wait_for_run" == 1 ]] || exit 0
+  watch_build "${url##*/}"
+fi
 if [[ $# -lt 1 || $# -gt 3 || ${1:-} == --help ]]; then
   echo "Usage: apple-cloud [--detach] OWNER/REPO [BRANCH_OR_SHA] [PROJECT_DIRECTORY]"
+  echo "       apple-cloud [--detach] notator {sign-only|upload} BUILD REVIEWED_SHA"
   echo "       apple-cloud --watch RUN_ID"
   exit 2
 fi
