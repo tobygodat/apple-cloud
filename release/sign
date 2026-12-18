@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+: "${P12:?}" "${PASSWORD:?}" "${PROFILE:?}"
+tools=$(cd "$(dirname "$0")" && pwd)
+cd "$RUNNER_TEMP"
+work=$(mktemp -d "$RUNNER_TEMP/sign.XXXXXXXX")
+cd "$work"
+kc="$work/build.keychain-db"
+cleanup() {
+  security delete-keychain "$kc" 2>/dev/null || true
+  if [[ -n "${profile_path:-}" ]]; then rm -f "$profile_path"; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+printf '%s' "$PROFILE" | base64 -D > app.mobileprovision
+printf '%s' "$P12" | base64 -D > distribution.p12
+unset PROFILE P12
+uuid=$(security cms -D -i app.mobileprovision | plutil -extract UUID raw -)
+[[ "$uuid" =~ ^[A-Fa-f0-9-]{36}$ ]]
+profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+mkdir -p "$profiles"
+[[ ! -e "$profiles/$uuid.mobileprovision" ]]
+profile_path="$profiles/$uuid.mobileprovision"
+cp app.mobileprovision "$profile_path"
+pass=$(openssl rand -hex 32)
+security create-keychain -p "$pass" "$kc"
+security set-keychain-settings -lut 3600 "$kc"
+security unlock-keychain -p "$pass" "$kc"
+security import distribution.p12 -P "$PASSWORD" -T /usr/bin/codesign -k "$kc" >/dev/null
+unset PASSWORD
+rm distribution.p12
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$kc" >/dev/null
+security list-keychains -d user -s "$kc"
+unset pass
+/usr/bin/python3 -I - <<'PY'
+from pathlib import Path
+import zipfile
+with zipfile.ZipFile("../unsigned.zip") as z:
+    if any(not name.startswith("Notator.xcarchive/") or ".." in Path(name).parts for name in z.namelist()):
+        raise SystemExit("Unexpected archive path")
+    z.extractall()
+Path("Notator.xcarchive/Products/Applications/NotatorApp.app/NotatorApp").chmod(0o755)
+PY
+/usr/bin/python3 -I "$tools/export.py"
+if [[ "$MODE" == upload ]]; then
+  mv Notator.ipa "$RUNNER_TEMP/Notator.ipa"
+else
+  echo "Signing check complete. No IPA retained or uploaded."
+fi

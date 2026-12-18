@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+[[ "$MODE" == upload && "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 2
+: "${KEY:?}" "${KEY_ID:?}" "${ISSUER:?}"
+cd "$RUNNER_TEMP"
+work=$(mktemp -d "$RUNNER_TEMP/upload.XXXXXXXX")
+trap 'rm -rf "$work"; rm -f "$RUNNER_TEMP/Notator.ipa"' EXIT
+printf '%s\n' "$KEY" > "$work/AuthKey.p8"
+unset KEY
+/usr/bin/openssl pkey -in "$work/AuthKey.p8" -noout -passin pass:
+if ! xcrun altool --upload-app -f Notator.ipa -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER" \
+  --p8-file-path "$work/AuthKey.p8" >"$work/transfer.log" 2>&1; then
+  echo "Apple upload failed. Check App Store Connect before retrying."
+  grep -Eo 'ITMS-[0-9]+' "$work/transfer.log" | sort -u || true
+  exit 1
+fi
+echo "Upload accepted. Verify processing and tester distribution separately."

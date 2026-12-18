@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$BUILD" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ "$MODE" == sign-only || "$MODE" == upload ]] || exit 2
+export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
+root=$(mktemp -d "$RUNNER_TEMP/unsigned.XXXXXXXX")
+cd "$root"
+git init -q source
+git -C source fetch --depth 1 https://github.com/tobygodat/notator.git refs/heads/master
+[[ "$(git -C source rev-parse FETCH_HEAD)" == "$REVISION" ]] || { echo "Review the latest Notator master first"; exit 1; }
+git -C source checkout -q --detach "$REVISION"
+command -v xcodegen >/dev/null || brew install xcodegen
+cd source
+scripts/build-rust-ios.sh --release
+cd ios
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" Info.plist
+/usr/libexec/PlistBuddy -c 'Delete :UIDeviceFamily' Info.plist
+xcodegen generate --quiet
+xcodebuild -version
+xcodebuild -project Notator.xcodeproj -scheme NotatorApp -configuration Release \
+  -destination generic/platform=iOS -archivePath "$root/Notator.xcarchive" \
+  -derivedDataPath "$root/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY="" -quiet archive
+cd "$root"
+app=Notator.xcarchive/Products/Applications/NotatorApp.app
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")
+[[ "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" == "$BUILD" ]]
+[[ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" == com.tobygodat.notator ]]
+[[ -z "$(find Notator.xcarchive -type l -print -quit)" ]]
+zip -qr "$RUNNER_TEMP/unsigned.zip" Notator.xcarchive
+echo "### Notator $version ($BUILD) · $MODE" >> "$GITHUB_STEP_SUMMARY"
+echo "[Review source commit](https://github.com/tobygodat/notator/commit/$REVISION)" >> "$GITHUB_STEP_SUMMARY"
