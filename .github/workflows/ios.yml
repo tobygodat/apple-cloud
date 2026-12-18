@@ -1,0 +1,43 @@
+name: Build iOS
+run-name: ${{ inputs.source }} @ ${{ inputs.revision }}
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Public GitHub repository (owner/name)
+        required: true
+        type: string
+      revision:
+        description: Full commit SHA
+        required: true
+        type: string
+      directory:
+        description: Project directory relative to the repository root
+        type: string
+        default: '.'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build public commit without signing credentials
+        env:
+          SOURCE: ${{ inputs.source }}
+          REVISION: ${{ inputs.revision }}
+          PROJECT_DIR: ${{ inputs.directory }}
+        run: ./build-ios
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-unsigned
+          path: ${{ runner.temp }}/ios-output/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
