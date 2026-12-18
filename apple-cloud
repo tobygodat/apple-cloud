@@ -44,21 +44,30 @@ if [[ ${1:-} == --watch ]]; then
 fi
 wait_for_run=1
 if [[ ${1:-} == --detach ]]; then wait_for_run=0; shift; fi
-if [[ ${1:-} == notator ]]; then
-  if [[ $# != 4 || ( "$2" != sign-only && "$2" != upload ) ]]; then
-    echo "Usage: apple-cloud notator {sign-only|upload} BUILD REVIEWED_SHA" >&2
+if [[ ${1:-} == ship || ${1:-} == register ]]; then
+  if [[ $1 == register && $# == 3 ]]; then
+    app=$2 mode=register build=1 sha=$3
+  elif [[ $1 == ship && $# == 5 && ( "$3" == sign-only || "$3" == upload ) ]]; then
+    app=$2 mode=$3 build=$4 sha=$5
+  else
+    echo "Usage: apple-cloud ship APP {sign-only|upload} BUILD REVIEWED_SHA" >&2
+    echo "       apple-cloud register APP REVIEWED_SHA" >&2
     exit 2
   fi
-  [[ "$3" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ && "$4" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid build number or SHA" >&2; exit 2; }
-  [[ "$(gh api repos/tobygodat/notator/commits/master --jq .sha)" == "$4" ]] || { echo "Review the latest Notator master" >&2; exit 1; }
-  url=$(gh workflow run notator-testflight.yml -R "$builder" --ref main -f mode="$2" -f build="$3" -f revision="$4")
+  [[ "$app" =~ ^[a-z0-9][a-z0-9-]{0,39}$ && "$build" =~ ^[1-9][0-9]{0,7}(\.[0-9]{1,4}){0,2}$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid app, build number or SHA" >&2; exit 2; }
+  entry=$(gh api "repos/$builder/contents/apps.json" --jq ".content | gsub(\"\\n\"; \"\") | @base64d | fromjson | .[\"$app\"] | [.repo // \"\", .branch // \"HEAD\"] | join(\"|\")")
+  IFS='|' read -r repo branch <<<"$entry"
+  [[ -n "$repo" ]] || { echo "$app is not in apps.json" >&2; exit 1; }
+  [[ "$(gh api "repos/$repo/commits/$branch" --jq .sha)" == "$sha" ]] || { echo "Review the latest $repo commit first" >&2; exit 1; }
+  url=$(gh workflow run testflight.yml -R "$builder" --ref main -f app="$app" -f mode="$mode" -f build="$build" -f revision="$sha")
   echo "$url"
   [[ "$wait_for_run" == 1 ]] || exit 0
   watch_build "${url##*/}"
 fi
 if [[ $# -lt 1 || $# -gt 3 || ${1:-} == --help ]]; then
   echo "Usage: apple-cloud [--detach] OWNER/REPO [BRANCH_OR_SHA] [PROJECT_DIRECTORY]"
-  echo "       apple-cloud [--detach] notator {sign-only|upload} BUILD REVIEWED_SHA"
+  echo "       apple-cloud [--detach] ship APP {sign-only|upload} BUILD REVIEWED_SHA"
+  echo "       apple-cloud [--detach] register APP REVIEWED_SHA"
   echo "       apple-cloud --watch RUN_ID"
   exit 2
 fi
