@@ -54,7 +54,7 @@ if [[ ${1:-} == ship || ${1:-} == register ]]; then
     echo "       apple-cloud register APP REVIEWED_SHA" >&2
     exit 2
   fi
-  [[ "$app" =~ ^[a-z0-9][a-z0-9-]{0,39}$ && "$build" =~ ^[1-9][0-9]{0,8}(\.[0-9]{1,4}){0,2}$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid app, build number or SHA" >&2; exit 2; }
+  [[ "$app" =~ ^[a-z0-9][a-z0-9-]{0,39}$ && "$build" =~ ^[1-9][0-9]{0,7}(\.[0-9]{1,4}){0,2}$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid app, build number or SHA" >&2; exit 2; }
   entry=$(gh api "repos/$builder/contents/apps.json" --jq ".content | gsub(\"\\n\"; \"\") | @base64d | fromjson | .[\"$app\"] | [.repo // \"\", .branch // \"HEAD\"] | join(\"|\")")
   IFS='|' read -r repo branch <<<"$entry"
   [[ -n "$repo" ]] || { echo "$app is not in apps.json" >&2; exit 1; }

@@ -2,6 +2,7 @@
 import base64
 import datetime
 import hashlib
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -78,10 +79,23 @@ def resolve(value, team, bundle):
     return value
 
 
+def own(value, team, identifier):
+    """Profiles grant TEAM.* for keychain groups and key-value stores, so an archive may only name its own app there."""
+    if isinstance(value, list):
+        return all(own(item, team, identifier) for item in value)
+    if isinstance(value, dict):
+        return all(own(item, team, identifier) for item in value.values())
+    if not isinstance(value, str):
+        return True
+    return value != "*" and not value.endswith(".*") and (not value.startswith(team + ".") or value == identifier)
+
+
 def signing_entitlements(source, team, bundle):
     """What an App Store build of the app's own entitlements file is signed with."""
     result = resolve(source, team, bundle)
     identifier = f"{team}.{bundle}"
+    for key, value in result.items():
+        require(own(value, team, identifier), f"{key} names another app or a wildcard")
     if "aps-environment" in result:
         result["aps-environment"] = "production"
     if "com.apple.developer.icloud-container-identifiers" in result:
@@ -116,9 +130,10 @@ def keychain_certificates(keychain):
 
 
 def register(client, name, bundle, source, certificates):
+    title = name.replace("-", " ").title()
     bundle_id = client.bundle_id(bundle)
     if bundle_id is None:
-        bundle_id = client.create_bundle_id(bundle, name.title())
+        bundle_id = client.create_bundle_id(bundle, title)
         print(f"Registered {bundle}.")
     added = client.enable(bundle_id, apple.capabilities(source))
     if added:
@@ -127,7 +142,8 @@ def register(client, name, bundle, source, certificates):
     if content is None:
         certificate = client.certificate_id(certificates)
         require(certificate, "The distribution certificate is not in this Apple team")
-        content = client.create_profile(bundle_id, certificate, f"{name.title()} App Store")
+        content = client.create_profile(
+            bundle_id, certificate, f"{title} App Store {datetime.datetime.utcnow():%Y-%m-%d %H%M}")
         print("Created an App Store profile.")
     data = apple.decode_profile(content)
     lacking = missing(signing_entitlements(source, check_profile(data, bundle), bundle), data)
@@ -176,38 +192,40 @@ def export(app, bundle, build, version, content, source, certificates):
     require(check_app(signed, bundle, build) == version, "Version changed during export")
     run("codesign", "--verify", "--deep", "--strict", signed)
     actual = plistlib.loads(run("codesign", "-d", "--entitlements", "-", "--xml", signed))
-    for key, value in entitlements.items():
-        require(actual.get(key) == value, f"Unexpected entitlement {key}")
+    changed = sorted(key for key in {*actual, *entitlements} if actual.get(key) != entitlements.get(key))
+    require(not changed, "Unexpected entitlements: " + ", ".join(changed))
     require(apple.decode_profile((signed / "embedded.mobileprovision").read_bytes())["UUID"] == data["UUID"],
             "Profile changed")
     run("codesign", "-d", "--extract-certificates=leaf", signed)
     require(Path("leaf0").read_bytes() == cert, "Wrong signing certificate")
-    print(f"Verified {signed.name} {version} ({build}), Apple Distribution, signed for " + ", ".join(sorted(entitlements)) + ".")
+    print(f"Verified {signed.name} {version} ({build}), Apple Distribution, signed with:")
+    print(json.dumps(entitlements, indent=1, sort_keys=True))
 
 
 def main(keychain):
     name, build, mode = os.environ["APP"], os.environ["BUILD"], os.environ["MODE"]
     bundle = apps.load(name)["bundle"]
     require(re.fullmatch(apps.BUILD, build) and mode in ("register", "sign-only", "upload"), "Invalid build or mode")
-    app = unpack(Path(os.environ["RUNNER_TEMP"]) / "unsigned.zip")
+    key = Path("AuthKey.p8")
+    try:
+        client = apple.Client(key, os.environ["KEY_ID"], os.environ["ISSUER"])
+    finally:
+        key.unlink()
+    app = unpack(Path(os.environ["RUNNER_TEMP"]) / "artifact/unsigned.zip")
     version = check_app(app, bundle, build)
     file = Path("entitlements.plist")
     source = plistlib.loads(file.read_bytes()) if file.exists() else {}
     certificates = keychain_certificates(keychain)
-    key = Path("AuthKey.p8")
-    try:
-        client = apple.Client(key, os.environ["KEY_ID"], os.environ["ISSUER"])
-        if mode == "register":
-            return register(client, name, bundle, source, certificates)
-        bundle_id = client.bundle_id(bundle)
-        content = client.store_profile(bundle_id, certificates) if bundle_id else None
-    except apple.AppleError as error:
-        sys.exit(str(error))
-    finally:
-        key.unlink()
+    if mode == "register":
+        return register(client, name, bundle, source, certificates)
+    bundle_id = client.bundle_id(bundle)
+    content = client.store_profile(bundle_id, certificates) if bundle_id else None
     require(content, f"Apple has no App Store profile for {bundle} with this certificate. Run register first.")
     export(app, bundle, build, version, content, source, certificates)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    except apple.AppleError as error:
+        sys.exit(str(error))

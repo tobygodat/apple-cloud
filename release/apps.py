@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-BUILD = r"[1-9][0-9]{0,8}(\.[0-9]{1,4}){0,2}"
+BUILD = r"[1-9][0-9]{0,7}(\.[0-9]{1,4}){0,2}"
 RULES = {
     "repo": r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+",
     "bundle": r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+",

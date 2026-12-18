@@ -58,7 +58,7 @@ Use [TestFlight](https://github.com/tobygodat/apple-cloud/actions/workflows/test
 **To upload**, replace `sign-only` with `upload` and use the intended release build number. Each dispatch needs a fresh approval. To monitor a detached run use `./apple-cloud --watch RUN_ID`.
 
 1. The archive job runs the app's prepare command, XcodeGen and Xcode on a fresh Mac without Apple credentials. The source SHA, logs and one-day unsigned archive, including debugging symbols, are public.
-2. Open the run URL and choose **Review deployments**. Check the app, action, build number, app commit and builder revision. Only approve the **notator-testflight** environment for the intended release. It holds the team's signing material for every app, despite its name. A new runner downloads the app's App Store profile from Apple, signs and checks the exported IPA against the app's own entitlements file.
+2. Open the run URL and choose **Review deployments**. Check the app, action, build number, app commit and builder revision in the run title. The archive job's summary is written beside the app's own build and proves nothing. Only approve the **notator-testflight** environment for the intended release. It holds the team's signing material for every app, despite its name. A new runner downloads the app's App Store profile from Apple, signs and checks the exported IPA against the app's own entitlements file.
 3. Signing checks discard the IPA. Uploads send it to App Store Connect and remove the local copy. No signed app is attached to a run. Check Apple processing before retrying. Start a new dispatch to retry. The workflow intentionally skips GitHub reruns.
 4. Upload acceptance does not indicate tester access. Group assignment, beta review and verification stay with each app's own release process.
 
@@ -70,19 +70,19 @@ Use [TestFlight](https://github.com/tobygodat/apple-cloud/actions/workflows/test
    | --- | --- | --- |
    | `repo` | | Public GitHub repository, owner/name |
    | `bundle` | | Bundle ID the app ships as. The archive is built with it |
-   | `branch` | the repository's default | Release branch whose tip is the only accepted commit |
+   | `branch` | the repository's default | Release branch whose tip is the only accepted commit. Set it, so a changed default branch cannot change what ships |
    | `dir` | repository root | Folder holding project.yml or one .xcodeproj |
    | `scheme` | the only scheme, or the one named after the project | Scheme to archive |
    | `prepare` | none | Shell command run at the repository root before the archive, such as a Rust build |
 
-2. Run `./apple-cloud register APP REVIEWED_SHA` and approve it. It builds the app, then registers the bundle ID, switches on the capabilities the entitlements file asks for and creates an App Store profile for the team's distribution certificate. It changes nothing that already exists and can be run again.
+2. Run `./apple-cloud register APP REVIEWED_SHA` and approve it. It builds the app, then registers the bundle ID, switches on the capabilities the entitlements file asks for and creates an App Store profile for the team's distribution certificate. It never edits or deletes a profile and can be run again. On a bundle ID that already exists it still switches on a capability the entitlements file newly asks for, and creates a dated profile when no active one holds the certificate.
 3. Create the app record at [App Store Connect](https://appstoreconnect.apple.com/apps) if the run says it is missing. Apple's API cannot create one.
 4. Ship with `sign-only`, then `upload`.
 
-An iCloud container is attached to the bundle ID by hand in the developer portal. Register stops and says so when the profile lacks it. Apps with extensions or embedded frameworks are refused until release/export.py signs nested code.
+An iCloud container is attached to the bundle ID by hand in the developer portal. Register stops and says so when the profile lacks it. An app may only name its own identifier in keychain groups and key-value stores. The signing log prints the full entitlements. Apps with extensions or embedded frameworks are refused until release/export.py signs nested code.
 
 For cloud agents use a fine-grained token scoped to this builder with Actions read and write. Keep Deployments write, repository administration, secrets and workflow editing permissions away from agents. Never provide an agent with a personal account token that can approve its own deployment. The sole owner can review their own dispatch in GitHub. This is a manual confirmation, not two-person control.
 
-The environment restricts deployment to the main branch of this builder, requires the owner's review and disables admin bypass. The signing step receives DISTRIBUTION_P12_BASE64, DISTRIBUTION_P12_PASSWORD and the App Store Connect key: APP_STORE_CONNECT_KEY (raw PEM), APP_STORE_CONNECT_KEY_ID and APP_STORE_CONNECT_ISSUER_ID. It uses the key to read profiles and, in register mode, to create them, then deletes its copy before codesign and xcodebuild run. The upload step receives the key again. APPSTORE_PROFILE_BASE64 is no longer read. Replace the certificate secret and run register for each app when the certificate is renewed.
+The environment restricts deployment to the main branch of this builder, requires the owner's review and disables admin bypass. The signing step receives DISTRIBUTION_P12_BASE64, DISTRIBUTION_P12_PASSWORD and the App Store Connect key: APP_STORE_CONNECT_KEY (raw PEM), APP_STORE_CONNECT_KEY_ID and APP_STORE_CONNECT_ISSUER_ID. It signs a ten-minute token with the key and deletes its copy before opening the archive. The token reads profiles and, in register mode, creates them. The upload step receives the key again. APPSTORE_PROFILE_BASE64 is no longer read. Replace the certificate secret and run register for each app when the certificate is renewed.
 
 Run the tests with `/usr/bin/python3 -I tests/test_release.py` on a Mac.

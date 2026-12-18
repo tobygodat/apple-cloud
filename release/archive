@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 tools=$(cd "$(dirname "$0")" && pwd)
-[[ "$BUILD" =~ ^[1-9][0-9]{0,8}(\.[0-9]{1,4}){0,2}$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ "$BUILD" =~ ^[1-9][0-9]{0,7}(\.[0-9]{1,4}){0,2}$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 2
 [[ "$MODE" == register || "$MODE" == sign-only || "$MODE" == upload ]] || exit 2
 field() { /usr/bin/python3 -I "$tools/apps.py" "$APP" "$1"; }
 repo=$(field repo)

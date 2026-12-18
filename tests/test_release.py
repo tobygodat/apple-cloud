@@ -76,6 +76,17 @@ class Entitlements(unittest.TestCase):
         with self.assertRaises(SystemExit):
             export.signing_entitlements({"com.apple.security.application-groups": ["group.$(CUSTOM)"]}, TEAM, BUNDLE)
 
+    def test_archive_cannot_claim_another_apps_identifiers_or_a_wildcard(self):
+        for source in ({"keychain-access-groups": ["$(AppIdentifierPrefix)com.example.other"]},
+                       {"com.apple.developer.ubiquity-kvstore-identifier": TEAM + ".com.example.other"},
+                       {"keychain-access-groups": [TEAM + ".*"]},
+                       {"com.apple.developer.icloud-services": "*"}):
+            with self.assertRaisesRegex(SystemExit, "names another app or a wildcard"):
+                export.signing_entitlements(source, TEAM, BUNDLE)
+        domains = {"com.apple.developer.associated-domains": ["applinks:*.example.com"]}
+        self.assertEqual(export.signing_entitlements(domains, TEAM, BUNDLE)["com.apple.developer.associated-domains"],
+                         ["applinks:*.example.com"])
+
     def test_profile_that_grants_everything_has_nothing_missing(self):
         wanted = export.signing_entitlements(CLOUD_SOURCE, TEAM, BUNDLE)
         self.assertEqual(export.missing(wanted, profile(CLOUD_GRANT)), [])
@@ -107,6 +118,13 @@ class Allowlist(unittest.TestCase):
     def test_shipped_allowlist_is_valid(self):
         for name in json.loads((ROOT / "apps.json").read_text()):
             self.assertIn("bundle", apps.load(name))
+
+    def test_build_numbers_fit_apples_eighteen_characters(self):
+        import re
+        for build in ("1", "42", "20261218.2005", "12345678.1234.1234"):
+            self.assertTrue(re.fullmatch(apps.BUILD, build) and len(build) <= 18, build)
+        for build in ("0", "123456789", "1.12345", "1.2.3.4", "1a"):
+            self.assertIsNone(re.fullmatch(apps.BUILD, build), build)
 
     def test_bad_entries_are_refused(self):
         for entry in ({"repo": "a/b"}, {"repo": "a/b", "bundle": "com.a.b", "dir": "../x"},
@@ -207,9 +225,9 @@ class Apple(unittest.TestCase):
         with self.assertRaisesRegex(apple.AppleError, r"GET /v1/bundleIds \(403\)\. FORBIDDEN_ERROR: This key cannot do that\."):
             self.client.bundle_id(BUNDLE)
 
-    def register(self, source):
+    def register(self, source, name="notes"):
         with mock.patch("builtins.print") as printed:
-            export.register(self.client, "notes", BUNDLE, source, [CERT])
+            export.register(self.client, name, BUNDLE, source, [CERT])
         return " ".join(str(call.args[0]) for call in printed.call_args_list)
 
     def test_register_creates_what_a_new_cloudkit_app_lacks(self):
@@ -225,12 +243,13 @@ class Apple(unittest.TestCase):
             ("POST", "/v1/profiles"): (201, {"data": {"attributes": {"profileContent": encoded(profile(CLOUD_GRANT))}}}),
             ("GET", "/v1/apps"): (200, {"data": []}),
         })
-        said = self.register(CLOUD_SOURCE)
+        said = self.register(CLOUD_SOURCE, "field-notes")
         posts = {path: body["data"] for method, path, _, body, _ in self.requests if method == "POST"}
-        self.assertEqual(posts["/v1/bundleIds"]["attributes"], {"identifier": BUNDLE, "name": "Notes", "platform": "IOS"})
+        self.assertEqual(posts["/v1/bundleIds"]["attributes"], {"identifier": BUNDLE, "name": "Field Notes", "platform": "IOS"})
         self.assertEqual(posts["/v1/bundleIdCapabilities"]["attributes"]["capabilityType"], "ICLOUD")
         self.assertEqual(posts["/v1/bundleIdCapabilities"]["relationships"]["bundleId"]["data"]["id"], "B1")
-        self.assertEqual(posts["/v1/profiles"]["attributes"], {"name": "Notes App Store", "profileType": "IOS_APP_STORE"})
+        self.assertRegex(posts["/v1/profiles"]["attributes"]["name"], r"^Field Notes App Store \d{4}-\d\d-\d\d \d{4}$")
+        self.assertEqual(posts["/v1/profiles"]["attributes"]["profileType"], "IOS_APP_STORE")
         self.assertEqual(posts["/v1/profiles"]["relationships"]["certificates"]["data"], [{"type": "certificates", "id": "X1"}])
         self.assertIn("Create the app record", said)
 

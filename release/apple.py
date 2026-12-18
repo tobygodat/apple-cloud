@@ -80,7 +80,7 @@ class Client:
 
     def call(self, method, url, body=None):
         request = urllib.request.Request(
-            url if url.startswith(self.api) else self.api + url, method=method,
+            url if url.startswith(self.api + "/") else self.api + url, method=method,
             data=None if body is None else json.dumps(body).encode(),
             headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
         try:

@@ -64,7 +64,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: unsigned-${{ github.run_id }}
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/artifact
       - name: Register, or sign and verify the distribution IPA
         env:
           P12: ${{ secrets.DISTRIBUTION_P12_BASE64 }}
