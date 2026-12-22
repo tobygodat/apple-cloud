@@ -97,7 +97,10 @@ class Client:
             raise AppleError(f"Apple could not be reached: {error.reason}")
 
     def list(self, path, query=None):
-        url = path + "?" + urllib.parse.urlencode({"limit": 200, **(query or {})})
+        # Apple documents a limit on an item's own lists, but refuses it for capabilities. Paging works without it.
+        nested = path.count("/") > 2
+        query = {**({} if nested else {"limit": 200}), **(query or {})}
+        url = path + ("?" + urllib.parse.urlencode(query) if query else "")
         items = []
         while url:
             page = self.call("GET", url)
