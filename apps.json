@@ -13,5 +13,11 @@
     "dir": "apple",
     "scheme": "Inkling",
     "prepare": "rustup toolchain install && INKLING_CORE_TARGETS='aarch64-apple-darwin aarch64-apple-ios' apple/core.sh"
+  },
+  "wheel-ai": {
+    "repo": "tobygodat/wheel-ai",
+    "bundle": "com.tobygodat.wheel",
+    "branch": "main",
+    "scheme": "Wheel"
   }
 }
