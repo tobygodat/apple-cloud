@@ -225,6 +225,18 @@ class Apple(unittest.TestCase):
         with self.assertRaisesRegex(apple.AppleError, r"GET /v1/bundleIds \(403\)\. FORBIDDEN_ERROR: This key cannot do that\."):
             self.client.bundle_id(BUNDLE)
 
+    def test_an_items_own_lists_are_read_without_a_limit(self):
+        def capabilities(query):
+            if "cursor" in query:
+                return {"data": [{"attributes": {"capabilityType": "ICLOUD"}}]}
+            return {"data": [{"attributes": {"capabilityType": "PUSH_NOTIFICATIONS"}}],
+                    "links": {"next": self.api + "/v1/bundleIds/B1/bundleIdCapabilities?cursor=2"}}
+        self.routes[("GET", "/v1/bundleIds/B1/bundleIdCapabilities")] = (200, capabilities)
+        self.routes[("GET", "/v1/bundleIds")] = (200, {"data": []})
+        self.assertEqual(self.client.enable("B1", ["ICLOUD", "PUSH_NOTIFICATIONS"]), [])
+        self.client.bundle_id(BUNDLE)
+        self.assertEqual([query.get("limit") for _, _, query, _, _ in self.requests], [None, None, ["200"]])
+
     def register(self, source, name="notes"):
         with mock.patch("builtins.print") as printed:
             export.register(self.client, name, BUNDLE, source, [CERT])
