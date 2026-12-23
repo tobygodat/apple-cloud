@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "48cadb165792ca1e16423ae175821350b3ee07ed",
+  "command": "cd blood && blood pkg fetch && blood check && blood test app && cd .. && blood/compare/app/reader-mac.sh"
+}
