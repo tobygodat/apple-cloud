@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "b0b91c356a0eecbc4e4a8c9ef02dd6dafd2e3093",
+  "command": "export PATH=\"/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH\" INKLING_CORE_TARGETS=\"aarch64-apple-darwin aarch64-apple-ios-sim\" PROFILE=ci; which xcodegen || brew install -q xcodegen; rustup toolchain install && apple/core.sh && id=$(xcrun simctl create sw com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-26-5) && xcrun simctl boot $id && INKLING_SNAP_OUT=\"$RUNNER_TEMP/sw\" apple/snap.sh iphone $id testReadingActivityAndProgress; s=$?; find target/apple/iphone-logs -type f | while read f; do echo \"== $f\"; grep -E \"Test Case|error:|t = \" \"$f\" | cut -c1-250; done; exit $s"
+}
