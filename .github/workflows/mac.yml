@@ -1,0 +1,63 @@
+name: Mac tests
+
+# Runs one command of a public commit on a fresh Mac and returns its logs and the files it leaves in
+# $OUT. For Inkling's Blood port: blood/ci/mac-run.sh there pushes the request. It has no secrets.
+run-name: ${{ github.ref_name }} ${{ github.event.head_commit.message }}
+on:
+  push:
+    branches: ['mac/**']
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the public commit
+        run: |
+          set -euo pipefail
+          source=$(jq -er .source request.json) revision=$(jq -er .revision request.json)
+          [[ "$source" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$revision" =~ ^[0-9a-f]{40}$ ]]
+          git init -q "$RUNNER_TEMP/code"
+          git -C "$RUNNER_TEMP/code" fetch -q --depth 1 "https://github.com/$source.git" "$revision"
+          git -C "$RUNNER_TEMP/code" checkout -q --detach FETCH_HEAD
+      - name: Install tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          BLOOD_SHA256: 7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128
+        run: |
+          set -euo pipefail
+          brew install -q coreutils xcodegen poppler
+          curl -fsSL --retry 3 -o blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.19/blood-0.0.19-macos-arm64.tar.gz
+          echo "$BLOOD_SHA256  blood.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$HOME/.blood/toolchains/v0.0.19" "$HOME/.blood/bin"
+          tar xzf blood.tar.gz -C "$HOME/.blood/toolchains/v0.0.19"
+          ln -s "$HOME/.blood/toolchains/v0.0.19/blood" "$HOME/.blood/bin/blood"
+          echo v0.0.19 > "$HOME/.blood/default"
+          { echo "$HOME/.blood/bin"; echo "$(brew --prefix coreutils)/libexec/gnubin"; echo "$HOME/.cargo/bin"; } >> "$GITHUB_PATH"
+      - name: Run
+        env:
+          INKLING_SNAPSHOTS: "YES"
+          INKLING_FAKE_AI: "1"
+        run: |
+          set -euo pipefail
+          export OUT="$RUNNER_TEMP/out" INKLING_DATA_DIR="$RUNNER_TEMP/data"
+          mkdir -p "$OUT" "$INKLING_DATA_DIR"
+          command=$(jq -er .command request.json)
+          cd "$RUNNER_TEMP/code"
+          { sw_vers; xcodebuild -version; xcrun simctl list runtimes; blood --version; } | tee "$OUT/machine.txt"
+          printf '%s\n' "$command"
+          bash -euo pipefail -c "$command" 2>&1 | tee "$OUT/log.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 3
