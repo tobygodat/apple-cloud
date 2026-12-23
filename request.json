@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "0b369b120e827fc19e4d4183bd790786ad87cd7b",
+  "command": "cd blood && blood pkg fetch && blood check && blood test && compare/app/reader-compare.sh --seed 662018 && compare/app/marks-compare.sh 662018 10000 && cd .. && INKLING_PROVE_ACCOUNT=1 blood/compare/app/reader-mac.sh"
+}
