@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "ad6c8e6fd0a2d496f407cc3c522b54a0b5f54cdd",
+  "command": "set -euo pipefail\nexport PATH=\"/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$HOME/.blood/bin:$PATH\"\nstatus=0\n(cd blood && blood pkg fetch && blood check && blood test && blood lint) || status=$?\nblood/compare/app/reader-compare.sh 99 || status=$?\nblood/compare/app/reader-mac.sh || status=$?\nexport TEST_RUNNER_INKLING_MOTION_DATA=\"$RUNNER_TEMP/motion\"\nmkdir -p \"$TEST_RUNNER_INKLING_MOTION_DATA\"\nINKLING_STILLS=1 INKLING_JOURNEY_TIMEOUT=1270 timeout 2480 blood/compare/app/runner.sh \\\n  MotionMetrics/testOpenALongBookAtItsPlace \\\n  PhoneSnapshots/testChaptersAndFootnotes \\\n  PhoneSnapshots/testReaderKeepsItsPlace \\\n  PhoneSnapshots/testReadingActivityAndProgress \\\n  PhoneSnapshots/testImportReaderBooksAndFiles \\\n  PhoneSnapshots/testReceiveSharedArticle \\\n  PhoneSnapshots/testPinShortcutToTabBar \\\n  PhoneSnapshots/testTabSwitchBackToReadingHasNoFlitter || status=$?\nINKLING_SNAP_OUT=\"$OUT/swift\" timeout 360 apple/snap.sh mac 'chaptersAndFootnotes()' || true\nexit \"$status\""
+}
