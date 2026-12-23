@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "1d23f804a59995c063d14eace4d6ae9c9ed3daa7",
+  "command": "cd blood && blood pkg fetch && cd .. && INKLING_STILLS=1 INKLING_JOURNEY_TIMEOUT=1270 timeout 2480 blood/compare/app/runner.sh PhoneSnapshots/testEveryScreenInLightAndDark PhoneSnapshots/testAutoPaperFollowsTheAppearanceChosenWhileReading PhoneSnapshots/testChaptersAndFootnotes PhoneSnapshots/testReaderKeepsItsPlace PhoneSnapshots/testFindHighlights PhoneSnapshots/testReadSourceNotesAndPreview PhoneSnapshots/testReadingControlsAtLargeType"
+}
