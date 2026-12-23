@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "d9d08ba6d68ca1bf9967f99b6d866bd588a0bcc4",
+  "command": "timeout 820 blood/compare/app/writer-run.sh quick && (cd blood && blood check && blood test && blood lint)"
+}
