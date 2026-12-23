@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "140bb795c09dfbcccf2909049e26534f3e07f19d",
+  "command": "blood/compare/app/runner.sh PhoneSnapshots/testSlideAlongAndNarrowTheInbox PhoneSnapshots/testOneLineForTabsReadingAndAsk PhoneSnapshots/testAMissingIconComesByItself PhoneSnapshots/testSwipeAPageBackAndTurnItRound"
+}
