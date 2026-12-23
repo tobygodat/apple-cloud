@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "c10cb078f6e388646fe57e683a438df255a12f86",
+  "command": "\nrustup toolchain install >/dev/null 2>&1\nbooks/fetch-fixtures.sh\nPROFILE=ci INKLING_CORE_TARGETS=\"aarch64-apple-darwin aarch64-apple-ios-sim\" apple/core.sh\nudid=$(xcrun simctl create reader com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-5)\nfor i in $(seq 14); do\n  echo \"== round $i load $(sysctl -n vm.loadavg)\"\n  INKLING_SNAP_OUT=\"/tmp/shots$i\" apple/snap.sh iphone \"$udid\" testFindHighlights && continue\n  mkdir -p \"$OUT/fail$i\"; for x in target/apple/iphone-*.xcresult; do xcrun xcresulttool export attachments --path \"$x\" --output-path \"$OUT/fail$i\" >/dev/null || true; done\ndone\ntrue"
+}
