@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "59d486db1fd044941adf4c180f9c2a3ef5e03631",
+  "command": "cd blood && blood pkg fetch && blood check && { blood test || true; } && ./build.sh mac && ./build.sh sim && { app/snap.sh mac || true; } && ls -R out | head -40 && { out=$OUT; for d in /var/folders/*/*/T/tmp.*; do cp -R \"$d\" \"$out/\" 2>/dev/null || true; done; }"
+}
