@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "c87279c0beec9fa01bc62df2ebefffd7ddfe644e",
+  "command": "set -eu; cd blood; timeout 180 blood pkg fetch; cd ..; cd blood; export INKLING_FAKE_AI=1 INKLING_SNAPSHOTS=YES INKLING_DATA_DIR=\"$(mktemp -d)\" INKLING_SILENT_SPEECH=1; timeout 180 blood check; timeout 180 blood lint; timeout 640 blood test; cd ..; INKLING_LARGE_SETTINGS=both INKLING_STILLS=1 INKLING_EXTRA_SETTINGS=1 INKLING_PHONE_SETTINGS=1 INKLING_JOURNEY_TIMEOUT=1300 timeout 3360 blood/compare/app/runner.sh PhoneSnapshots/testPinShortcutToTabBar PhoneSnapshots/testFollowAndFileInLibrary PhoneSnapshots/testSlideAlongAndNarrowTheInbox"
+}
