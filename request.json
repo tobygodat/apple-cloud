@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "0b369b120e827fc19e4d4183bd790786ad87cd7b",
+  "command": "INKLING_STILLS=1 INKLING_TEST_ITERATIONS=3 INKLING_JOURNEY_TIMEOUT=2000 timeout 3100 blood/compare/app/runner.sh PhoneSnapshots/testAMissingIconComesByItself PhoneSnapshots/testOneLineForTabsReadingAndAsk PhoneSnapshots/testSlideAlongAndNarrowTheInbox PhoneSnapshots/testSwipeAPageBackAndTurnItRound PhoneSnapshots/testReadingActivityAndProgress"
+}
