@@ -38,8 +38,8 @@ jobs:
           echo "$BLOOD_SHA256  blood.tar.gz" | shasum -a 256 -c -
           mkdir -p "$HOME/.blood/toolchains/v0.0.19" "$HOME/.blood/bin"
           tar xzf blood.tar.gz -C "$HOME/.blood/toolchains/v0.0.19"
-          ln -s "$HOME/.blood/toolchains/v0.0.19/blood" "$HOME/.blood/bin/blood"
-          echo v0.0.19 > "$HOME/.blood/default"
+          ln -s toolchains/v0.0.19 "$HOME/.blood/default"
+          ln -s ../default/blood "$HOME/.blood/bin/blood"
           { echo "$HOME/.blood/bin"; echo "$(brew --prefix coreutils)/libexec/gnubin"; echo "$HOME/.cargo/bin"; } >> "$GITHUB_PATH"
       - name: Run
         env:
