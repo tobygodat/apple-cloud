@@ -1,0 +1,107 @@
+name: Phone journeys
+
+# Builds a public commit's phone journeys once, then runs them on four Macs side by side. For
+# Inkling's Blood port: blood/ci/mac-run.sh --journeys there pushes the request, which names the
+# commit and the journeys. Like mac.yml it has no secrets, and what each Mac leaves in $OUT is public.
+run-name: ${{ github.ref_name }} ${{ github.event.head_commit.message }}
+on:
+  push:
+    branches: ['journeys/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the public commit
+        run: |
+          set -euo pipefail
+          source=$(jq -er .source request.json) revision=$(jq -er .revision request.json)
+          [[ "$source" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$revision" =~ ^[0-9a-f]{40}$ ]]
+          git init -q "$RUNNER_TEMP/code"
+          git -C "$RUNNER_TEMP/code" fetch -q --depth 1 "https://github.com/$source.git" "$revision"
+          git -C "$RUNNER_TEMP/code" checkout -q --detach FETCH_HEAD
+      - name: Install tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          BLOOD_SHA256: 7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128
+        run: |
+          set -euo pipefail
+          brew install -q coreutils xcodegen poppler
+          curl -fsSL --retry 3 -o blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.19/blood-0.0.19-macos-arm64.tar.gz
+          echo "$BLOOD_SHA256  blood.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$HOME/.blood/toolchains/v0.0.19" "$HOME/.blood/bin"
+          tar xzf blood.tar.gz -C "$HOME/.blood/toolchains/v0.0.19"
+          ln -s toolchains/v0.0.19 "$HOME/.blood/default"
+          ln -s ../default/blood "$HOME/.blood/bin/blood"
+          { echo "$HOME/.blood/bin"; echo "$(brew --prefix coreutils)/libexec/gnubin"; echo "$HOME/.cargo/bin"; } >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          set -euo pipefail
+          export OUT="$RUNNER_TEMP/out" PREPARED="$RUNNER_TEMP/prepared"
+          mkdir -p "$OUT" "$PREPARED"
+          journeys=(); while IFS= read -r journey; do journeys+=("$journey"); done < <(jq -er '.journeys[]' request.json)
+          cd "$RUNNER_TEMP/code"
+          blood/compare/app/runner.sh --build "${journeys[@]}" 2>&1 | tee "$OUT/log.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: prepared
+          path: ${{ runner.temp }}/prepared
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+
+  journeys:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the public commit
+        run: |
+          set -euo pipefail
+          source=$(jq -er .source request.json) revision=$(jq -er .revision request.json)
+          [[ "$source" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$revision" =~ ^[0-9a-f]{40}$ ]]
+          git init -q "$RUNNER_TEMP/code"
+          git -C "$RUNNER_TEMP/code" fetch -q --depth 1 "https://github.com/$source.git" "$revision"
+          git -C "$RUNNER_TEMP/code" checkout -q --detach FETCH_HEAD
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: prepared
+          path: ${{ runner.temp }}/prepared
+      - name: Run share ${{ matrix.share }} of 4
+        env:
+          SHARE: ${{ matrix.share }}/4
+        run: |
+          set -euo pipefail
+          export OUT="$RUNNER_TEMP/out" PREPARED="$RUNNER_TEMP/prepared"
+          mkdir -p "$OUT"
+          journeys=(); while IFS= read -r journey; do journeys+=("$journey"); done < <(jq -er '.journeys[]' request.json)
+          cd "$RUNNER_TEMP/code"
+          blood/compare/app/runner.sh --share "$SHARE" "${journeys[@]}" 2>&1 | tee "$OUT/log.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: out-${{ matrix.share }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 3
