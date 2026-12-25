@@ -42,6 +42,23 @@ jobs:
           ln -s toolchains/v0.0.19 "$HOME/.blood/default"
           ln -s ../default/blood "$HOME/.blood/bin/blood"
           { echo "$HOME/.blood/bin"; echo "$(brew --prefix coreutils)/libexec/gnubin"; echo "$HOME/.cargo/bin"; } >> "$GITHUB_PATH"
+      # The Rust core and the fixture books change far less often than Blood does. Their key is the
+      # Git tree of every file they are built from.
+      - id: rust
+        name: Name the Rust sources
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/code"
+          sources=(Cargo.toml Cargo.lock rust-toolchain.toml core books sync ffi mcp apple/core.sh blood/compare/app/runner.sh)
+          for source in "${sources[@]}"; do git rev-parse "HEAD:$source"; done > "$RUNNER_TEMP/rust-sources"
+          echo "key=$(shasum -a 256 "$RUNNER_TEMP/rust-sources" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ runner.temp }}/code/apple/InklingCore/InklingFFI.xcframework
+            ${{ runner.temp }}/code/apple/InklingCore/Sources/InklingCore/InklingFFI.swift
+            ${{ runner.temp }}/code/target/fixtures
+          key: inkling-core-${{ runner.os }}-${{ steps.rust.outputs.key }}
       - name: Build
         run: |
           set -euo pipefail
