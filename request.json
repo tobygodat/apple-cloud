@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "dc56243c683cbd4c1f4cf78bed465433e5347ff5",
+  "command": "git fetch -q --depth=1 https://github.com/tobygodat/inkling.git 0e74b871c5c1cfb9d0dc2872cd1bd9cd7f95c866; git worktree add --detach \"$RUNNER_TEMP/swift\" FETCH_HEAD; blood/ship/rehearse.sh \"$RUNNER_TEMP/swift\""
+}
