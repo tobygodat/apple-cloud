@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "3dc8f4a62617711823a0945a215d19d7d7c2a9c6",
+  "command": "codesign -dvv -r- /bin/ls; INKLING_TRIAL_TEST=1 python3 -Bu blood/ship/test_trial.py"
+}
