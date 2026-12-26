@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "6526c49d57646cd4237b926d5516500899b7e70e",
+  "command": "swift --version; python3 --version; (cd blood && blood pkg fetch); status=0; blood/compare/migrate/names/run.sh || status=1; INKLING_FIXTURES=generated blood/compare/migrate/data/run.sh 20 1 || status=1; (cd blood && ./test.sh sources host) || status=1; exit \"$status\""
+}
