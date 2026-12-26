@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "25e8d52bdb006a0360018f545655bf569768f1ac",
+  "command": "d=org.example.trial-$RANDOM; defaults write \"$d\" appearance light; defaults export \"$d\" \"$RUNNER_TEMP/d.plist\"; defaults write \"$d\" trialOnly yes; defaults import \"$d\" \"$RUNNER_TEMP/d.plist\"; defaults read \"$d\"; defaults delete \"$d\"; git fetch -q --depth=1 https://github.com/tobygodat/inkling.git 0e74b871c5c1cfb9d0dc2872cd1bd9cd7f95c866; git worktree add --detach \"$RUNNER_TEMP/swift\" FETCH_HEAD; blood/ship/rehearse.sh \"$RUNNER_TEMP/swift\""
+}
