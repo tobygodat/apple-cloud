@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "20b4965f89dacf039e01d9b0915ed32e47ec6361",
+  "command": "INKLING_TRIAL_TEST=1 python3 -Bu blood/ship/test_trial.py"
+}
