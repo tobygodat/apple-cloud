@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "1f1725288c47a6f98b6f3ab785ad4d480701f15a",
+  "command": "python3 -B blood/ship/test_trial.py Inventory; git fetch -q --depth=80 https://github.com/tobygodat/inkling.git \"$(git rev-parse HEAD)\"; git log --min-parents=1 --format=%h -- blood/ship/update.sh; python3 -B blood/ship/test_bring.py; git fetch -q --depth=1 https://github.com/tobygodat/inkling.git 0e74b871c5c1cfb9d0dc2872cd1bd9cd7f95c866; git worktree add --detach \"$RUNNER_TEMP/swift\" FETCH_HEAD; blood/ship/rehearse.sh \"$RUNNER_TEMP/swift\""
+}
