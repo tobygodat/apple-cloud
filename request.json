@@ -1,0 +1,5 @@
+{
+  "source": "tobygodat/inkling",
+  "revision": "fbee353564972fde2917621ff629f4b01bb8eaf4",
+  "command": "cd blood; swift --version; python3 -c \"from pathlib import Path; f=Path(\\\"compare/app/FoundationJourney.swift\\\"); f.write_text(f.read_text()+Path(\\\"../apple/Snapshots/Phone/SharedPageServer.swift\\\").read_text()+Path(\\\"share/SafariJourney.swift\\\").read_text())\"; INKLING_STILLS=1 app/snap.sh iphone FoundationJourney/testSafariShare"
+}
